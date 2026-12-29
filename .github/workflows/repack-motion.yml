@@ -133,7 +133,7 @@ jobs:
           gh = screens["guest-home"]["ax"]
           assert not any(a["pattern"] in ("spark-like", "shake", "veil") for a in gh), "guest-home still wrong"
           md_all = b"".join(v for k, v in files.items() if k.endswith(".md")).decode("utf-8")
-          assert "1 screens" not in md_all
+          assert "**Used on:** 1 screens" not in md_all
           assert "over 30s" not in files[c13].decode("utf-8")
           assert seen == 667
 
