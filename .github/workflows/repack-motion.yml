@@ -1,0 +1,162 @@
+name: Rebuild motion pack rev 1.2
+
+on:
+  push:
+    paths:
+      - .github/workflows/repack-motion.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  repack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild pack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, io, re, json, csv, zipfile, hashlib, base64, urllib.request
+
+          BASE = "https://raw.githubusercontent.com/nelsonmamudu/Temp/59f4864268b0559be476ecabae5847b32f1194cd/"
+          def dl(name):
+              return urllib.request.urlopen(BASE + name, timeout=120).read()
+
+          old = dl("gsu-connect-motion-book.zip")
+          site = dl("complete-motion-interaction-site.zip")
+          print("old", len(old), "site", len(site))
+
+          files = {}
+          order = []
+          with zipfile.ZipFile(io.BytesIO(old)) as z:
+              for n in z.namelist():
+                  if n.endswith("/"):
+                      order.append(n); continue
+                  files[n] = z.read(n); order.append(n)
+          print("old files", len(files))
+
+          with zipfile.ZipFile(io.BytesIO(site)) as z:
+              sm = json.loads(z.read("src/data/screen-motion.json"))
+              pats_json = z.read("src/data/patterns.json")
+
+          files["gsu-connect-motion-book/screen-motion.json"] = json.dumps(sm, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+          files["gsu-connect-motion-book/patterns.json"] = pats_json
+
+          pats = {p["id"]: p["name"] for p in json.loads(pats_json)}
+          for k, v in {"push": "Push navigation & back", "sheet": "Bottom sheet", "modal": "Modal / alert",
+                       "flow-step": "Flow step (multi-step forms)", "state-swap": "State swap",
+                       "viewer-morph": "Viewer morph", "system-takeover": "System takeover",
+                       "fade-through": "Fade-through", "camera-up": "Camera-up",
+                       "gesture-driven": "Gesture-driven", "in-place": "In-place variant"}.items():
+              pats.setdefault(k, v)
+
+          screens = {s["s"]: s for s in sm["screens"]}
+
+          def render_lines(s):
+              out = ["**Interactions → motion**"]
+              if not s["ax"]:
+                  out.append("No interaction notes yet. Do not invent motion for this screen; ask for a pattern first.")
+              for a in s["ax"]:
+                  if a.get("pattern"):
+                      out.append(f"- {a['text']}  →  **{pats[a['pattern']]}** (`{a['pattern']}`)")
+                  else:
+                      out.append(f"- {a['text']}")
+              return out
+
+          def render_motion(s):
+              if not s["m"]:
+                  return "**Motion on this screen:** —"
+              return "**Motion on this screen:** " + ", ".join(f"{pats[p]} (`{p}`)" for p in s["m"])
+
+          seen = 0
+          for name in list(files):
+              if not re.match(r"gsu-connect-motion-book/04-screen-motion/\d\d-.*\.md$", name):
+                  continue
+              lines = files[name].decode("utf-8").split("\n")
+              out = []; i = 0
+              while i < len(lines):
+                  line = lines[i]
+                  m = re.match(r"^### .*\(`([^`]+)`\)\s*$", line)
+                  if not m or m.group(1) not in screens:
+                      out.append(line); i += 1; continue
+                  s = screens[m.group(1)]; seen += 1
+                  out.append(line); i += 1
+                  while i < len(lines) and not lines[i].startswith("**Interactions → motion**") and not lines[i].startswith("### ") and not lines[i].startswith("**Motion on this screen:**"):
+                      out.append(lines[i]); i += 1
+                  if i < len(lines) and lines[i].startswith("**Interactions → motion**"):
+                      i += 1
+                      while i < len(lines) and lines[i].startswith("- "):
+                          i += 1
+                  if out and out[-1] != "":
+                      out.append("")
+                  out.extend(render_lines(s))
+                  while i < len(lines) and lines[i] == "":
+                      i += 1
+                  if i < len(lines) and lines[i].startswith("**Motion on this screen:**"):
+                      i += 1
+                  out.append(""); out.append(render_motion(s)); out.append("")
+                  while i < len(lines) and lines[i] == "":
+                      i += 1
+              files[name] = "\n".join(out).encode("utf-8")
+          print("markdown screens updated", seen)
+
+          pl = "gsu-connect-motion-book/02-pattern-library.md"
+          files[pl] = files[pl].decode("utf-8").replace("**Used on:** 1 screens ", "**Used on:** 1 screen ").encode("utf-8")
+          c13 = "gsu-connect-motion-book/04-screen-motion/13-class-check-in.md"
+          files[c13] = files[c13].decode("utf-8").replace("over 30s", "over 20 s").encode("utf-8")
+
+          buf = io.StringIO()
+          w = csv.writer(buf, lineterminator="\r\n")
+          w.writerow(["screen","line","kind","pattern","was","to","enter","note","original","review","flag",
+                      "screen_c","screen_t","screen_k","screen_tier","screen_i","screen_o","screen_dk","screen_pl","screen_nn","screen_note"])
+          b = lambda v: "true" if v else "false"
+          for s in sm["screens"]:
+              base = [s["c"], s["t"], s["k"], s["tier"], s["i"], s["o"], b(s["dk"]), s["pl"], b(s.get("nn", False)), s.get("note", "")]
+              if s["nn"] or not s["ax"]:
+                  w.writerow([s["s"],"","","","","","","","","",""] + base); continue
+              for i, a in enumerate(s["ax"], 1):
+                  w.writerow([s["s"], str(i), a.get("kind") or "", a.get("pattern") or "", a.get("was") or "",
+                              a.get("to") or "", a.get("enter") or "", a.get("text") or "", a.get("orig") or "",
+                              "1" if a.get("review") else "0", a.get("flag") or ""] + base)
+          csvname = "gsu-connect-motion-book/screen-motion.csv"
+          files[csvname] = buf.getvalue().encode("utf-8")
+          if csvname not in order:
+              order.insert(order.index("gsu-connect-motion-book/screen-motion.json") + 1, csvname)
+
+          assert sm["meta"]["revision"] == "1.2"
+          assert len(sm["screens"]) == 667
+          assert sum(len(s["ax"]) for s in sm["screens"]) == 1615
+          for k in ("live-list", "live-minibar"):
+              assert any(a["to"] == "live-room" and a["pattern"] == "push" for a in screens[k]["ax"]), k
+          gh = screens["guest-home"]["ax"]
+          assert not any(a["pattern"] in ("spark-like", "shake", "veil") for a in gh), "guest-home still wrong"
+          md_all = b"".join(v for k, v in files.items() if k.endswith(".md")).decode("utf-8")
+          assert "1 screens" not in md_all
+          assert "over 30s" not in files[c13].decode("utf-8")
+          assert seen == 667
+
+          zbuf = io.BytesIO()
+          with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as z:
+              for n in order:
+                  if n.endswith("/"):
+                      z.writestr(n, b""); continue
+                  z.writestr(n, files[n])
+          data = zbuf.getvalue()
+          sha = hashlib.sha256(data).hexdigest()
+          print("pack bytes", len(data), "sha256", sha, "entries", len(order))
+
+          url = "https://api.github.com/repos/nelsonmamudu/Temp/contents/gsu-connect-motion-book.zip"
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                                                    "Accept": "application/vnd.github+json", "User-Agent": "repack"})
+          cur = json.loads(urllib.request.urlopen(req).read())
+          body = json.dumps({"message": "Motion pack rev 1.2 with corrected docs and CSV",
+                             "content": base64.b64encode(data).decode(), "sha": cur["sha"]}).encode()
+          req2 = urllib.request.Request(url, data=body, method="PUT",
+                                        headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                                                 "Accept": "application/vnd.github+json",
+                                                 "Content-Type": "application/json", "User-Agent": "repack"})
+          r = json.loads(urllib.request.urlopen(req2).read())
+          print("committed", r["commit"]["sha"])
+          PY
