@@ -1,0 +1,18 @@
+PART6
+[String(currentUser.role ?? ''), ...(currentUser.grants ?? []), ...grantRoles]}
++            onOpenAdminPanel={
++              hasAdminTab
++                ? () => {
++                    closeStaff();
++                    setAdminPanelOpen(true);
++                  }
++                : undefined
++            }
++            onOpenExternal={() => false}
++          />
++        </React.Suspense>
++      )}
++
+       {admin19Screen && (
+         <React.Suspense fallback={<ShellSkeleton label="Loading admin console…" rows={5} />}>
+           <LazyAdminChapterView
