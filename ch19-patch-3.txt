@@ -1,0 +1,76 @@
+PART3
+0644
+--- a/comparison/tools/signup/rebuild_sheets.py
++++ b/comparison/tools/signup/rebuild_sheets.py
+@@ -17,7 +17,7 @@ import sys
+ 
+ from splice import splice  # noqa: E402  (same directory)
+ 
+-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
++ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+ BOOK = 'comparison/design-vs-app'
+ SUF = ['-375.png', '-375-dark.png', '-320.png', '-320-dark.png']
+ 
+diff --git a/src/components/shell/MainShell.tsx b/src/components/shell/MainShell.tsx
+index ded272f..e22d337 100644
+--- a/src/components/shell/MainShell.tsx
++++ b/src/components/shell/MainShell.tsx
+@@ -87,6 +87,7 @@ import { applyAccentPrefs } from '../../lib/displayPrefs';
+ import type { PushedRoutesProps } from '../../components/shell/PushedRoutes';
+ import { haptic } from '../../lib/haptics';
+ import { DesktopRail } from '../../components/shell/DesktopRail';
++import { readStaffDoor, STAFF_TAB_SCREENS, type StaffScreenId } from '../../lib/staffDoor';
+ import { readAdmin19Door, ADMIN19_TAB_SCREENS, type Admin19ScreenId } from '../../lib/adminDoor';
+ import { TabBar } from '../../components/shell/TabBar';
+ import { ScreenHeader } from '../../components/shell/ScreenHeader';
+@@ -199,6 +200,13 @@ const LazyAdminView = lazyChunk(() =>
+   'inline'
+ );
+ 
++// Chapter 20 · Lecturer & Office Tools. Lazy so its injected stylesheet and the
++// twenty-six screens never enter the eager shell or the shared CSS budget.
++const LazyStaffView = lazyChunk(() =>
++  import('../../components/StaffView').then((m) => ({ default: m.StaffView })),
++  'cover'
++);
++
+ const LazyAdminChapterView = lazyChunk(() =>
+   import('../../components/AdminChapterView').then((m) => ({ default: m.AdminChapterView })),
+   'cover'
+@@ -275,6 +283,9 @@ export function MainShell() {
+ 
+   const [isFounder, setIsFounder] = useState(false);
+   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
++  // Chapter 20 stack: null when closed; `?staff=<id>` opens one screen directly.
++  const [staffScreen, setStaffScreen] = useState<StaffScreenId | null>(() => readStaffDoor());
++  const tabBeforeStaffRef = useRef<AppTab | null>(null);
+   // Chapter 19 stack: null when closed; `?admin19=<id>` opens one screen directly.
+   const [admin19Screen, setAdmin19Screen] = useState<Admin19ScreenId | null>(() => readAdmin19Door());
+   const tabBeforeAdmin19Ref = useRef<AppTab | null>(null);
+@@ -294,6 +305,7 @@ export function MainShell() {
+   const [rawUnreadCounts, setRawUnreadCounts] = useState<Record<string, number>>({});
+ 
+   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
++  const [announcementsFromCache, setAnnouncementsFromCache] = useState(false);
+   const [announcementFilterPreset, setAnnouncementFilterPreset] = useState<{
+     scope: 'all' | 'global' | 'department' | 'level' | 'faculty';
+     nonce: number;
+@@ -365,6 +377,8 @@ export function MainShell() {
+   const [exploreSegment, setExploreSegment] = useState<'people' | 'market' | 'rides'>('people');
+   const [exploreFiltersActive, setExploreFiltersActive] = useState(false);
+   const handleExploreActiveFilters = useCallback((active: boolean) => setExploreFiltersActive(active), []);
++  // Chapter 11: Chat info is a pushed page on phones (Door Book row 326), so ChatsView must own the page state.
++  const handleChatInfoPageChange = useCallback(() => {}, []);
+   const [chatComposeIntent, setChatComposeIntent] = useState<{
+     kind: 'chat' | 'group' | 'radar';
+     nonce: number;
+@@ -815,6 +829,8 @@ export function MainShell() {
+     const prefetch = () => {
+       void import('../../components/ChatsView');
+       void import('../../components/shell/ExploreView');
++      // Warm Campus while online so its first open never waits on the network (#310).
++      void import('../../components/CampusView');
+     };
+     const w = window as unknown as {
+       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+@@ -
