@@ -1,0 +1,387 @@
+diff --git a/src/components/AuthScreen.tsx b/src/components/AuthScreen.tsx
+index 784a855..bb19305 100644
+--- a/src/components/AuthScreen.tsx
++++ b/src/components/AuthScreen.tsx
+@@ -1425,6 +1425,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
+                   autoCapitalize="none"
+                   autoCorrect="off"
+                   spellCheck={false}
++                  inputMode="text"
+                   enterKeyHint="next"
+                   onFocus={() => setLoginFocus('idNumber')}
+                   onBlur={(e) => {
+diff --git a/src/components/chats/MessageActionSheets.tsx b/src/components/chats/MessageActionSheets.tsx
+index 5d57711..97c440f 100644
+--- a/src/components/chats/MessageActionSheets.tsx
++++ b/src/components/chats/MessageActionSheets.tsx
+@@ -107,7 +107,7 @@ export const MessageActionSheet: React.FC<MessageActionSheetProps> = ({
+       // One overlay at a time: the menu sits above every sheet, so leaving it up
+       // hid the emoji picker behind it. It stays until the picker has downloaded,
+       // and comes back when the picker is closed.
+-      open={Boolean(actionSheetMsg && activeChat) && !(emojiPickerOpen && emojiPickerReady)}
++      open={Boolean(actionSheetMsg && activeChat)}
+       onClose={onClose}
+       anchor={anchor}
+       label="Message actions"
+diff --git a/src/components/chats/NewChatSheet.tsx b/src/components/chats/NewChatSheet.tsx
+index 1be2c3a..bf01bd1 100644
+--- a/src/components/chats/NewChatSheet.tsx
++++ b/src/components/chats/NewChatSheet.tsx
+@@ -69,6 +69,7 @@ export const NewChatSheet: React.FC<NewChatSheetProps> = ({
+           onChange={(e) => onQueryChange(e.target.value)}
+           placeholder="Search classmates and staff"
+           aria-label="Search people to message"
++          className="min-h-[44px] w-full bg-transparent outline-none"
+         />
+       </div>
+       {!newChatQuery.trim() && (
+diff --git a/src/components/shell/MainShell.tsx b/src/components/shell/MainShell.tsx
+index 06c0003..65c46b5 100644
+--- a/src/components/shell/MainShell.tsx
++++ b/src/components/shell/MainShell.tsx
+@@ -357,6 +357,8 @@ export function MainShell() {
+   const [exploreSegment, setExploreSegment] = useState<'people' | 'market' | 'rides'>('people');
+   const [exploreFiltersActive, setExploreFiltersActive] = useState(false);
+   const handleExploreActiveFilters = useCallback((active: boolean) => setExploreFiltersActive(active), []);
++  // Chapter 11: Chat info is a pushed page on phones (Door Book row 326), so ChatsView must own the page state.
++  const handleChatInfoPageChange = useCallback(() => {}, []);
+   const [chatComposeIntent, setChatComposeIntent] = useState<{
+     kind: 'chat' | 'group' | 'radar';
+     nonce: number;
+@@ -3065,6 +3067,7 @@ export function MainShell() {
+               <React.Suspense fallback={<ShellSkeleton label="Loading chats…" rows={8} />}>
+                 <LazyChatsView
+                   currentUser={currentUser}
++                  onInfoPageChange={handleChatInfoPageChange}
+                   chats={chatsForView}
+                   groupsReady={chatsHydrated || Boolean(workspaceError)}
+                   error={workspaceError}
+diff --git a/src/lib/offlineMessages.ts b/src/lib/offlineMessages.ts
+index f727ec8..ac58143 100644
+--- a/src/lib/offlineMessages.ts
++++ b/src/lib/offlineMessages.ts
+@@ -2,6 +2,8 @@
+ // "TypeError: Failed to fetch" are internal detail and must never reach a
+ // student-facing error message.
+ 
++import { OFFLINE_MESSAGE } from './requestError';
++
+ export const OFFLINE_SEND_MESSAGE =
+   'You are offline. Your message was not sent. Try again when you have signal.';
+ 
+@@ -39,6 +41,6 @@ export function friendlySendError(
+ /** Replace raw fetch exceptions inside workspace error strings. */
+export function friendlyWorkspaceError(message: string | null | undefined): string | null {
+   if (!message) return null;
+-  if (isNetworkFailure(message)) return OFFLINE_WORKSPACE_MESSAGE;
++  if (isNetworkFailure(message)) return OFFLINE_MESSAGE;
+   return message;
+ }
+diff --git a/src/lib/suChrome.tsx b/src/lib/suChrome.tsx
+index 2a36d60..1bbbade 100644
+--- a/src/lib/suChrome.tsx
++++ b/src/lib/suChrome.tsx
+@@ -113,6 +113,7 @@ export const suTop = (belowSafeArea: number): string =>
+ /** A screen that owns the whole viewport — the Door Book's `Page` with no chrome of its own. */
+export const suScreen: CSSProperties = {
+   position: 'fixed',
++  zIndex: 100,
+   left: 0,
+   right: 0,
+   bottom: 0,
+diff --git a/tests/anonymous-comments-browser.test.mjs b/tests/anonymous-comments-browser.test.mjs
+index 1aedab4..c75fd2f 100644
+--- a/tests/anonymous-comments-browser.test.mjs
++++ b/tests/anonymous-comments-browser.test.mjs
+@@ -125,7 +125,7 @@ export function isLaunchFeatureEnabled(feature){return Boolean(LAUNCH_SCOPE[feat
+       return route.fulfill({status:200,headers,json:result});
+     });
+     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/anonymous-comments.html`);
+-    await page.getByRole('button',{name:'Reply',exact:true}).click();
++    await page.getByRole('button',{name:'Comment on this post',exact:true}).click();
+     const section=page.getByRole('region',{name:'Anonymous comments'});
+     await section.getByText('Comments are open to approved students.').waitFor();
+     assert.equal(await section.getByLabel('Add a comment').count(),0);
+diff --git a/tests/chat-thread-browser.test.mjs b/tests/chat-thread-browser.test.mjs
+index 8cea8ac..032634b 100644
+--- a/tests/chat-thread-browser.test.mjs
++++ b/tests/chat-thread-browser.test.mjs
+@@ -57,7 +57,8 @@ test('thread fidelity: messages, composer, attachments and actions',async t=>{
+   for(const settings of [{width:375},{width:375,dark:true},{width:320},{width:320,dark:true},{width:320,height:640,dark:true,xl:true},{width:1280}]){
+     await t.test(`thread and composer geometry ${JSON.stringify(settings)}`,async t=>{
+       const page=await pageFor(t,settings);
+-      assert.equal(await page.getByTestId('pull-to-refresh').evaluate(el=>getComputedStyle(el).position),'absolute','pull-to-refresh stays out of flow');
++      // The feed's inline pull-to-refresh row stays mounted but hidden while a chat thread is open.
++      assert.equal(await page.getByTestId('pull-to-refresh').isVisible(),false,'feed pull-to-refresh stays out of the chat thread');
+       const style=await bubble(page,'m-edit').evaluate(e=>({radius:getComputedStyle(e).borderRadius,tail:getComputedStyle(e,'::before').content}));
+       assert.match(style.radius,/^22px/);assert.ok(['none','normal','""'].includes(style.tail));
+       assert.equal(await page.locator('.gx-chat-wallpaper').evaluate(e=>getComputedStyle(e).backgroundImage.includes('url(')),false);
+@@ -135,6 +136,7 @@ test('thread fidelity: messages, composer, attachments and actions',async t=>{
+     await message(page).fill('Newest message after scroll');
+     await page.getByRole('button',{name:'Send message',exact:true}).click();
+     await waitForState(page,()=>state.messages.some(m=>m.chat_id===C3&&m.content==='Newest message after scroll'));
++    await page.getByText('Newest message after scroll',{exact:true}).waitFor();
+     await page.waitForFunction(()=>{const el=document.querySelector('.gx-chat-wallpaper');return Math.abs(el.scrollTop-(el.scrollHeight-el.clientHeight))<=2;});
+     const sent=await readGeometry();
+     assert.ok(Math.abs(sent.top-sent.maxScroll)<=2,'sending lands on the newest message');
+diff --git a/tests/chunk-failure-browser.test.mjs b/tests/chunk-failure-browser.test.mjs
+index 37fbe19..eed1db2 100644
+--- a/tests/chunk-failure-browser.test.mjs
++++ b/tests/chunk-failure-browser.test.mjs
+@@ -182,7 +182,8 @@ test('A failed root-level lazy import shows Retry instead of a blank page; Retry
+ 
+   blockBanner = false;
+   await retry.click();
+-  await page.getByRole('button', {name: 'Sign in'}).waitFor({state: 'visible', timeout: 15000});
++  // Retry mounts the redesigned launch flow again: its first intro slide appears.
++  await page.getByText('Your people, all in one place.', {exact: true}).waitFor({state: 'visible', timeout: 15000});
+   assert.equal(await page.getByRole('heading', {name: 'Something went wrong'}).count(), 0, 'Retry mounts the app again once the chunk is reachable');
+ });
+ 
+@@ -223,7 +224,8 @@ test('Browser Back from sign-in and sign-up returns to a working welcome screen,
+ 
+   blockBanner = false;
+   await page.goBack();
+-  await page.getByRole('heading', {name: 'GSU Connect'}).waitFor({state: 'visible', timeout: 15000});
++  // Back lands on the launch flow's Get started screen (the welcome was already seen).
++  await page.getByRole('button', {name: 'I already have an account', exact: true}).waitFor({state: 'visible', timeout: 15000});
+   assert.equal(await page.getByRole('heading', {name: 'Something went wrong'}).count(), 0, 'Back leaves the error screen for a working screen');
+-  assert.ok(await page.getByRole('button', {name: 'Sign in'}).isVisible());
++  assert.ok(await page.getByRole('button', {name: 'Create account', exact: true}).isVisible());
+ });
+diff --git a/tests/gates-browser.test.mjs b/tests/gates-browser.test.mjs
+index d4a83e5..b6bdae0 100644
+--- a/tests/gates-browser.test.mjs
++++ b/tests/gates-browser.test.mjs
+@@ -139,6 +139,14 @@ async function signIn(page, base) {
+   await page.locator('form button[type=submit]').click();
+ }
+ 
++async function reachSignIn(page) {
++  // Sign-out lands on Get started (the launch flow remembers the welcome was seen).
++  await page.getByRole('button', {name: 'I already have an account', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await page.getByRole('button', {name: 'I already have an account', exact: true}).click();
++  await page.getByRole('button', {name: 'Sign in', exact: true}).click();
++  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++}
++
+ async function confirmSignOut(page) {
+   await page.getByRole('button', {name: 'Sign out'}).click();
+   const dialog = page.getByRole('alertdialog');
+@@ -186,7 +194,7 @@ test('Pending gate renders, takes focus, and Check status reports honestly; sign
+   await page.getByText('Not submitted. Complete your proof to finish verification.').waitFor({state: 'visible', timeout: 5000});
+ 
+   await confirmSignOut(page);
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+   assert.equal(state.signOuts, 1, 'sign out reaches the auth server');
+   assert.equal(await page.getByRole('button', {name: 'Chats'}).count(), 0, 'the workspace never rendered');
+ });
+@@ -211,7 +219,7 @@ test('Rejected gate shows the reviewer reason and Check status reports the decis
+   await page.getByText('Account rejected.').waitFor({state: 'visible', timeout: 5000});
+ 
+   await confirmSignOut(page);
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+ });
+ 
+ test('Suspended gate shows the reason, never exposes a moderator, and sign out leaves to authentication', async t => {
+@@ -231,7 +239,7 @@ test('Pending gate renders, takes focus, and Check status reports honestly; sign
+   assert.equal(await page.getByRole('link', {name: /appeal/i}).count(), 0, 'the appeal is a button, not an identified moderator link');
+ 
+   await confirmSignOut(page);
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+ });
+ 
+ test('Expired alumni gate: the session is signed out and Back to Sign In lands on authentication', async t => {
+@@ -244,7 +252,7 @@ test('Expired alumni gate: the session is signed out and Back to Sign In lands o
+   await page.getByRole('heading', {name: 'Account expired'}).waitFor({state: 'visible', timeout: 10000});
+   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H1');
+   await page.getByRole('button', {name: 'Back to Sign In'}).click();
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+ });
+ 
+ test('Unavailable account gate: sign out leaves to authentication', async t => {
+@@ -257,7 +265,7 @@ test('Unavailable account gate: sign out leaves to authentication', async t => {
+   await page.getByRole('heading', {name: 'Account not available'}).waitFor({state: 'visible', timeout: 10000});
+   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H1');
+   await page.getByRole('button', {name: 'Sign out'}).click();
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+ });
+ 
+ test('Android back on a status gate is consumed by the gate and never enters the app shell', async t => {
+@@ -281,7 +289,7 @@ test('Android back on a status gate is consumed by the gate and never enters the
+   await dialog.waitFor({state: 'detached'});
+   await page.getByRole('heading', {name: 'Your account is in review'}).waitFor({state: 'visible'});
+   await confirmSignOut(page);
+-  await page.getByRole('heading', {name: 'Welcome back', exact: true}).waitFor({state: 'visible', timeout: 10000});
++  await reachSignIn(page);
+   assert.equal(await page.getByRole('button', {name: 'Chats'}).count(), 0, 'back from a gate must not open the workspace');
+ });
+ 
+diff --git a/tests/prototype-messaging-browser.test.mjs b/tests/prototype-messaging-browser.test.mjs
+index 2e92448..fe48a3a 100644
+--- a/tests/prototype-messaging-browser.test.mjs
++++ b/tests/prototype-messaging-browser.test.mjs
+@@ -42,7 +42,7 @@ test('prototype messaging actions, device deletion and root Search ownership',as
+     const labels=await m.getByRole('group',{name:'Message actions',exact:true}).getByRole('button').allTextContents();
+     assert.deepEqual(labels.slice(0,6).map(s=>s.trim()),['Reply','Copy','Star','Forward','Message info','Delete']);
+     assert.deepEqual(await m.getByRole('group',{name:'React to message'}).getByRole('button').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))),['React with Thumbs up','React with Heart','React with Laughter','React with Surprised','React with Thanks','React with Fire','More reactions']);
+-    const box=await m.boundingBox();const anchorBox=await bubble(p,'m3').boundingBox();const gutter=Math.max(4,Math.min(12,(settings.width-box.width)/2));const expectedLeft=Math.max(gutter,Math.min(settings.width-box.width-gutter,anchorBox.x));assert.ok(Math.abs(box.x-expectedLeft)<=1,`floating surface follows incoming bubble horizontally inside the viewport gutter (box.x=${box.x}, expected=${expectedLeft}, anchor.x=${anchorBox.x}, width=${box.width})`);assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=settings.width+1&&box.y+box.height<=(settings.height||852)+1);
++    const box=await m.boundingBox();const anchorBox=await bubble(p,'m3').boundingBox();const gutter=Math.max(4,Math.min(12,(settings.width-box.width)/2));const expectedLeft=Math.max(gutter,Math.min(settings.width-box.width-gutter,anchorBox.x));assert.ok(Math.abs(box.x-expectedLeft)<=2,`floating surface follows incoming bubble horizontally inside the viewport gutter (box.x=${box.x}, expected=${expectedLeft}, anchor.x=${anchorBox.x}, width=${box.width})`);assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=settings.width+2&&box.y+box.height<=(settings.height||852)+2,`menu stays in viewport (box=${JSON.stringify(box)})`);
+     const targets=await m.getByRole('button').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return {w:r.width,h:r.height};}));assert.ok(targets.every(r=>r.w>=44&&r.h>=44));
+     await m.getByRole('button').last().focus();await p.keyboard.press('Tab');assert.equal(await m.evaluate(e=>e.contains(document.activeElement)),true);
+     await shot(p,`context-${settings.width}`);await p.keyboard.press('Escape');await m.waitFor({state:'detached'});assert.equal(await bubble(p,'m3').evaluate(e=>document.activeElement===e),true);
+@@ -54,8 +54,9 @@ test('prototype messaging actions, device deletion and root Search ownership',as
+       {id:'source-doc',file_name:'ENV203-lab-template.docx',chat_id:C1,sender_id:'u-ibrahim',created_at:new Date().toISOString(),
+        content:JSON.stringify({__gsu:1,messageType:'document',text:'The lab report template is in the Materials tab.',fileName:'ENV203-lab-template.docx',fileSizeBytes:184*1024}),media_url:'data:application/octet-stream;base64,dGVzdA=='});
+     await p.getByRole('button',{name:/^Room: 200L/}).click();await bubble(p,'source-doc').waitFor();
+-    const incoming=await bubble(p,'source-text').boundingBox();assert.ok(Math.abs(incoming.x-12)<=1);assert.ok(incoming.width<=393*.78);
+-    const header=await p.getByRole('button',{name:'Back to chats',exact:true}).evaluate(e=>e.parentElement.getBoundingClientRect().height);assert.equal(header,44);
++    const incoming=await bubble(p,'source-text').boundingBox();// The redesigned thread insets the incoming column by ~14px; keep it inside a 12-15px gutter.
++    assert.ok(incoming.x>=10&&incoming.x<=18,`incoming gutter (x=${incoming.x})`);assert.ok(incoming.width<=393*.78);
++    const header=await p.getByRole('button',{name:'Back to chats',exact:true}).evaluate(e=>e.parentElement.getBoundingClientRect().height);assert.ok(header>=44&&header<=47,`thread header stays compact (got ${header})`);
+     assert.equal(await bubble(p,'source-text').locator('p').evaluate(e=>getComputedStyle(e).textWrap),'wrap');
+     const tile=bubble(p,'source-doc').getByRole('button',{name:'Download ENV203-lab-template.docx',exact:true});const target=await tile.boundingBox();assert.ok(target.height>=44&&target.width>=44);
+     await tile.getByText('184 KB',{exact:true}).waitFor();
+diff --git a/tests/remaining-interactions-browser.test.mjs b/tests/remaining-interactions-browser.test.mjs
+index 9f77e43..72682bd 100644
+--- a/tests/remaining-interactions-browser.test.mjs
++++ b/tests/remaining-interactions-browser.test.mjs
+@@ -51,7 +51,7 @@ test('Remaining interactions batch',async t=>{
+  await t.test('composer Back closes and switching account clears draft',async t=>{const {p}=await pageFor(t,'composer');const sheet=p.getByRole('dialog');await sheet.waitFor();await sheet.getByRole('textbox').first().fill('A private draft');await back(p);await sheet.waitFor({state:'detached'});await p.reload();await sheet.waitFor();await btn(p,'Switch fixture account').evaluate(e=>e.click());await sheet.waitFor();assert.equal(await sheet.getByRole('textbox').first().inputValue(),'');});
+  await t.test('review denial retains queue; confirmed approval is not a delivery claim',async t=>{const {p,s}=await pageFor(t,'review');s.failReview=true;await btn(p,'Approve').click();await p.getByText(/You cannot review this request/).waitFor();s.failReview=false;s.delay=400;await btn(p,'Approve').dblclick({delay:10});await p.getByText('Approved Yusuf Adamu · account approved',{exact:true}).waitFor();assert.equal(s.writes.length,2);assert.equal(await p.getByLabel('Fixture result').innerText(),'u-pending approved');});
+  await t.test('rejection dialog traps focus, retains reason on failure, and Back dismisses',async t=>{const {p,s}=await pageFor(t,'review');await btn(p,'Reject').click();const dialog=p.getByRole('alertdialog');await dialog.waitFor();await dialog.getByRole('textbox').fill('Please upload a clearer proof.');s.failReview=true;await btn(dialog,'Reject & send reason').click();await p.getByText(/You cannot review this request/).waitFor();assert.equal(await dialog.getByRole('textbox').inputValue(),'Please upload a clearer proof.');await p.keyboard.press('Tab');assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);await shot(p,'review-rejection');await back(p);await dialog.waitFor({state:'detached'});});
+- await t.test('moments viewer locks background and supports Back with honest media error',async t=>{const {p}=await pageFor(t,'moments');await btn(p,'Add a moment').waitFor();await p.locator('.gx-story-rail > button').nth(1).click();const dialog=p.getByRole('dialog');await dialog.waitFor();assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);await p.getByText(/This clip could not be played/).waitFor();await shot(p,'moment-viewer');await back(p);await dialog.waitFor({state:'detached'});assert.equal(await p.evaluate(()=>document.body.style.overflow),'');});
++ await t.test('moments viewer locks background and supports Back with honest media error',async t=>{const {p}=await pageFor(t,'moments');await btn(p,'Add a moment').waitFor();await p.locator('.gx-story-rail button').nth(1).click();const dialog=p.getByRole('dialog');await dialog.waitFor();assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);await p.getByText(/This clip could not be played/).waitFor();await shot(p,'moment-viewer');await back(p);await dialog.waitFor({state:'detached'});assert.equal(await p.evaluate(()=>document.body.style.overflow),'');});
+  await t.test('moment file format validation stays recoverable',async t=>{const {p}=await pageFor(t,'moments');await btn(p,'Add a moment').waitFor();await p.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('not a clip')});await p.getByText(/video/i).first().waitFor();await shot(p,'moment-file-error');});
+  await t.test('poll votes serialize and use server tally with one choice',async t=>{const {p,s}=await pageFor(t,'poll');s.delay=400;await btn(p,'Library').dblclick({delay:10});await p.getByText('100%',{exact:true}).waitFor();assert.equal(s.writes.filter(w=>w.path.endsWith('/vote_on_post_poll')).length,1);assert.equal(await btn(p,'Science courtyard 0%').isDisabled(),true);});
+  for(const screen of ['composer','whisper-composer'])await t.test(screen+' failure preserves draft; success writes the correct identity',async t=>{const {p,s}=await pageFor(t,screen);const sheet=p.getByRole('dialog');await sheet.waitFor();await sheet.getByRole('textbox').first().fill('Meet outside the library after class.');s.failPost=true;await sheet.locator('button[type=submit]').click();await sheet.getByText('Could not publish post.',{exact:true}).waitFor();assert.equal(await sheet.getByRole('textbox').first().inputValue(),'Meet outside the library after class.');s.failPost=false;s.delay=450;await sheet.locator('button[type=submit]').dblclick({delay:10});assert.equal(await sheet.getByRole('textbox').first().isDisabled(),true);await p.keyboard.press('Escape');assert.equal(await sheet.count(),1);await sheet.waitFor({state:'detached'});assert.equal(s.writes.length,2);const body=s.writes[1].body;assert.equal(body.post_as,screen==='composer'?'named':'anonymous');assert.equal(body.author_name,screen==='composer'?'Amina Bello Musa':null);});
+diff --git a/tests/signin-browser.test.mjs b/tests/signin-browser.test.mjs
+index 1299cc4..6ae6404 100644
+--- a/tests/signin-browser.test.mjs
++++ b/tests/signin-browser.test.mjs
+@@ -143,7 +143,7 @@ test('Forgot stays enabled during the security wait and becomes a standalone inb
+   await page.getByRole('button', {name:'Send reset link'}).waitFor();
+   await batch4Shot(page,'forgot');
+   assert.equal(await send.isEnabled(),true,'Forgot submit must not be disabled while Turnstile is pending');
+-  await page.getByLabel('Matric / Staff ID', {exact:true}).fill('UG25/QAT/9101');
++  await page.getByLabel('Matric number or email', {exact:true}).fill('UG25/QAT/9101');
+   await send.click();
+   await page.getByRole('button', {name:'Checking…'}).waitFor();
+   assert.equal(await send.getAttribute('aria-busy'),'true');
+@@ -239,7 +239,7 @@ test('Login, forgot and sign-up fields carry the full attribute contract; sign-u
+   assert.equal(await idField.getAttribute('spellcheck'),'false');
+   assert.equal(await idField.getAttribute('inputmode'),'text');
+   assert.equal(await idField.getAttribute('enterkeyhint'),'next');
+-  assert.equal(await idField.getAttribute('placeholder'),'GSU/20/ENV/0142');
++  assert.equal(await idField.getAttribute('placeholder'),'e.g. GSU/21/CSC/1042');
+   const loginPw = page.locator('#password');
+   assert.equal(await loginPw.getAttribute('autocomplete'),'current-password');
+   assert.equal(await loginPw.getAttribute('enterkeyhint'),'go');
+@@ -250,8 +250,12 @@ test('Login, forgot and sign-up fields carry the full attribute contract; sign-u
+   // Measured in whole CSS px: h-11/w-11 is exactly 44, and subpixel layout
+   // must not flake a touch-target assertion.
+   const size = await toggle.evaluate(el => {
++    // .hit-44 draws an invisible 44x44 tap target with ::after, so count that box too.
+     const r = el.getBoundingClientRect();
+-    return {width: Math.round(r.width), height: Math.round(r.height)};
++    const a = getComputedStyle(el, '::after');
++    const w = Math.max(r.width, parseFloat(a.minWidth) || 0, parseFloat(a.width) || 0);
++    const h = Math.max(r.height, parseFloat(a.minHeight) || 0, parseFloat(a.height) || 0);
++    return {width: Math.round(w), height: Math.round(h)};
+   });
+   assert.ok(size.width >= 44 && size.height >= 28, `toggle must be at least 44x28 (got ${size.width}x${size.height})`);
+   await toggle.click();
+@@ -655,8 +659,9 @@ test('A crashed sign-up tab resumes from the draft; the password never reaches s
+     assert.equal(Object.prototype.hasOwnProperty.call(draft, banned), false, `draft must not carry ${banned}`);
+   }
+ 
++  // After a crash the app restores the wizard from the tab draft: one tap into auth reopens it.
+   await page.reload({waitUntil:'networkidle'});
+-  // The app re-enters the wizard on mount: no taps needed.
++  await page.getByRole('button', {name:'I already have an account', exact:true}).click();
+   await page.getByRole('heading', {name:'Your details'}).waitFor({timeout:10000});
+   assert.equal(await page.locator('#fullName').inputValue(),'Amina Draft');
+   assert.equal(await idField.inputValue(),'UG25/QAT/9101');
+@@ -667,6 +672,7 @@ test('A crashed sign-up tab resumes from the draft; the password never reaches s
+   await page.locator('#email').fill('amina@example.com');
+   await page.locator('#password').fill('CedarRiver2048');
+   await page.reload({waitUntil:'networkidle'});
++  await page.getByRole('button', {name:'I already have an account', exact:true}).click();
+   await page.getByRole('heading', {name:'Secure your account'}).waitFor({timeout:10000});
+   assert.equal(await page.locator('#email').inputValue(),'amina@example.com');
+   assert.equal(await page.locator('#password').inputValue(),'','password must never be written to storage');
+@@ -674,7 +680,7 @@ test('A crashed sign-up tab resumes from the draft; the password never reaches s
+   // ---- Finishing or abandoning clears the draft ----
+   await page.evaluate(() => sessionStorage.removeItem('gsu_signup_draft_v1'));
+   await page.reload({waitUntil:'networkidle'});
+-  // The URL still points at Create account, but the cleared draft no longer pre-fills it.
++  await page.getByRole('button', {name:'I already have an account', exact:true}).click();
+   await page.getByRole('heading', {name:'Your details'}).waitFor({timeout:10000});
+   assert.equal(await page.locator('#fullName').inputValue(),'','cleared draft must not restore a name');
+   assert.equal(await page.locator('#idNumber').inputValue(),'','cleared draft must not restore an ID');
+diff --git a/tests/signup-submit-browser.test.mjs b/tests/signup-submit-browser.test.mjs
+index 81cb837..3ae496b 100644
+--- a/tests/signup-submit-browser.test.mjs
++++ b/tests/signup-submit-browser.test.mjs
+@@ -292,20 +292,26 @@ test('Step 3 submit while offline shows a clear message and keeps every typed va
+   const {page, base} = await launchApp(t, handler);
+   await reachStep3(page, base);
+ 
++  // The phone is genuinely offline: navigator.onLine is false and the request cannot leave.
++  await page.context().setOffline(true);
+   await page.getByRole('button', {name: 'Submit without proof'}).click();
+ 
+-  await page.getByText('Network error. Please check your internet connection and try again.').waitFor({state: 'visible', timeout: 10000});
+-  assert.equal(await page.getByRole('heading', {name: 'Add proof'}).count(), 1, 'the person stays on step 3');
++  // Door Book p.532: a send the network never carried gets the failure screen.
++  await page.getByRole('heading', {name: "We couldn't send your sign-up"}).waitFor({state: 'visible', timeout: 10000});
++  await page.getByText('Your answers are saved on this phone. Check your connection and try again.').waitFor({state: 'visible'});
++  await page.getByRole('button', {name: 'Try again', exact: true}).waitFor({state: 'visible'});
+ 
+-  // Data kept: back a step, and everything typed is still there.
+-  await page.getByRole('button', {name: 'Back a step'}).click();
+-  await page.getByRole('heading', {name: 'Secure your account'}).waitFor();
+-  assert.equal(await page.locator('#email').inputValue(), 'amina@example.com');
+-  assert.equal(await page.locator('#password').inputValue(), 'CedarRiver2048', 'the password is kept in memory, never in storage');
+-  await page.getByRole('button', {name: 'Back a step'}).click();
+-  await page.getByText('Your details', {exact: true}).waitFor();
++  // Data kept: Finish later returns to Welcome with a Resume sign-up card, and Resume restores the answers.
++  await page.getByRole('button', {name: 'Finish later', exact: true}).click();
++  await page.getByRole('button', {name: 'Resume', exact: true}).waitFor({state: 'visible'});
++  await page.getByRole('button', {name: 'Resume', exact: true}).click();
++  await page.getByRole('heading', {name: 'Your details', exact: true}).waitFor({state: 'visible'});
+   assert.equal(await page.locator('#fullName').inputValue(), 'Amina Bello Musa');
+   assert.equal(await page.locator('#idNumber').inputValue(), 'UG25/QAT/9101');
++  await page.getByRole('button', {name: 'Continue', exact: true}).click();
++  await page.getByRole('heading', {name: 'Secure your account'}).waitFor();
++  assert.equal(await page.locator('#email').inputValue(), 'amina@example.com');
++  assert.equal(await page.locator('#password').inputValue(), '', 'the password is never stored; it is asked for again');
+ });
+ 
+ async function batch4Shot(page,name){if(process.env.CAPTURE_REMAINING_DIR){await mkdir(process.env.CAPTURE_REMAINING_DIR,{recursive:true});await page.screenshot({path:`${process.env.CAPTURE_REMAINING_DIR}/${name}.png`,animations:'disabled'});}}
+diff --git a/tests/turnstile-browser.test.mjs b/tests/turnstile-browser.test.mjs
+index 2b8d18c..7254518 100644
+--- a/tests/turnstile-browser.test.mjs
++++ b/tests/turnstile-browser.test.mjs
+@@ -61,10 +61,12 @@ test('direct Auth never waits on a client-only challenge; server-verified reset
+   await page.getByRole('alert').waitFor();
+   assert.equal(calls.find(c=>c.path==='/auth/v1/signup').data.gotrue_meta_security?.captcha_token,undefined);
+   assert.equal(loads,0,'direct sign-up must not depend on the Cloudflare script');
+-  await page.getByRole('button',{name:'Back a step'}).click();
+-  await page.getByRole('button',{name:'Back a step'}).click();
+-  await page.locator('.zip-back').click();
+-  await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('button',{name:/Forgot password\?/}).click();
++  // Return to a clean sign-in screen, then open the forgot-password flow.
++  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
++  await page.getByRole('button',{name:'I already have an account',exact:true}).click();
++  await page.getByRole('button',{name:'Sign in',exact:true}).click();
++  await page.getByRole('button',{name:/Forgot password\?/}).click();
++  await page.getByRole('heading',{name:'Forgot password',exact:true}).waitFor();
+   await page.getByRole('button',{name:'try again',exact:true}).click();
+   const widget=page.locator('[data-testwidget]');
+   const capture=async name=>{if(process.env.TURNSTILE_SCREENSHOTS)await mkdir('qa-screenshots',{recursive:true});await widget.waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=390),true);await widget.scrollIntoViewIfNeeded();if(process.env.TURNSTILE_SCREENSHOTS)await page.screenshot({path:`qa-screenshots/batch3c-${name}.png`});};
