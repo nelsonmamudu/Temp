@@ -1,0 +1,27 @@
+PART2
+ "Built from the Book's row 658 and design detail: Lost and found, '4 items waiting', Black backpack · Library 2F and Infinix phone each with Give back (asks for the claimant's ID, 'Marked returned'), Library hours row opening a hours sheet, and Add a found item -> 'Opening camera…' with a description sheet. Package/Smartphone become Briefcase/Phone icons."),
++    ('mgmt-survey', ST + '659-mgmt-survey-sheet.png', 'New',
++     "Built from the Book's row 659 and design detail: Survey results, the Closed · 2,104 responses badge, 'How do you find hostel water supply?' · Sent to 6,000 hostel students, Poor 52% / Okay 31% / Good 17% bars that draw once (Quiet, 320 ms, reduced twin jumps), and New survey -> 'Opening builder…'."),
++    ('mgmt-concern', ST + '660-mgmt-concern-sheet.png', 'New',
++     "Built from the Book's row 660 and design detail: Concern, Rising badge, Hostel water supply · 312 mentions this week · +48% vs last week, Mostly from Hostel B, C / Assigned to Works Dept rows, the indigo privacy note, Assign to an office -> 'Assigned', Mark addressed -> 'Marked addressed'."),
++    ('emergency-compose', ST + '661-emergency-compose-sheet.png', 'New',
++     "Built from the Book's row 661 and design detail: Emergency message with the red Needs a second person badge, the message card, the three steps (Written by you, Confirmed by Registrar, Sent to 24,310 people), Ask Registrar to confirm -> 'Confirmation requested' and Send 'All clear' -> 'All clear sent'. Still motion tier: opacity only, 180 ms."),
++    ('mod-report-open', ST + '662-mod-report-open-sheet.png', 'New',
++     "Built from the Book's row 662 and design detail: Report #8841 with the gold Needs a vote badge, Bullying or harassment · Anonymous post · Science · 1h, the reported content quote, Author hidden (anonymous) / Reports 3 / Votes so far rows, Remove + strike, Remove and Dismiss (each records the Book's own vote toast once). Still motion tier, 180 ms."),
++    ('lect-ask', ST + '663-lect-ask-sheet.png', 'New',
++     "Built from the Book's row 663 and design detail: Dr. Abdullahi nav and the 520 px Ask Dr. Abdullahi sheet with the typed question, the 'usually replies within a day' line, Send question into profile-lecturer and Book office hours instead into office-hours."),
++    ('office-post', ST + '664-office-post-sheet.png', 'Rebuild',
++     "Built to design p.664 (Keyboard state): Cancel / Announcement / Publish, the To (CSC 301 · 128 students), Title (Lecture moved to LT3) and focused Message fields, then Pin to top, Attach file and Send push rows with the toggles as drawn. Pin, Attach and Send push open notice-audience per the wiring table; Publish lands on office-readcounts."),
++    ('notice-create', ST + '665-notice-create-sheet.png', 'Rebuild',
++     "Built to design p.665: New notice, the Title / Send to / Expires fields with the drawn values, Send a push notification on and Pin to top of Campus off, and Send notice into notice-detail. Send to and Expires open notice-audience as the required doors name."),
++    ('office-readcounts', ST + '666-office-readcounts-sheet.png', 'Rebuild',
++     "Built to design p.666: Lecture moved to LT3 nav, the 92 / 128 read count with 72% (count and bar tick once, capped at 320 ms), the Nudge 36 unread tint button -> 'Nudge sent', and the UNREAD group with Sani Garba / Blessing Eze rows, each nudging."),
++    ('class-poll', ST + '667-class-poll-sheet.png', 'Rebuild',
++     "Built to design p.667: Live poll with the Live badge, the question, Yes, clear 61% / Somewhat 28% / Please re-explain 11% bars that fill once with the responder count ticking to 86 of 128, plus the required-not-drawn End poll control that opens poll-new."),
++]
++
+ CUR = {d: (a, v, n) for d, a, v, n in CURATED}
+ EXTRA_SHEETS = {
+     # A row whose panel draws more than one state gets one sheet per state, in this order.
+diff --git a/comparison/tools/signup/rebuild_sheets.py b/comparison/tools/signup/rebuild_sheets.py
+index 307f602..18c8a57 10
