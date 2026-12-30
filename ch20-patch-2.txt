@@ -1,0 +1,102 @@
+PART2
+xport function MainShell() {
+     return true;
+   };
+ 
++  const closeStaff = (restoreTab = true) => {
++    setStaffScreen(null);
++    if (tabBeforeStaffRef.current) {
++      if (restoreTab) setActiveTab(tabBeforeStaffRef.current);
++      tabBeforeStaffRef.current = null;
++    }
++    try {
++      const url = new URL(window.location.href);
++      if (url.searchParams.has('staff')) {
++        url.searchParams.delete('staff');
++        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
++      }
++    } catch {
++      /* ignore */
++    }
++  };
++
+   const handleSelectPrimaryTab = (tab: PrimaryTab) => {
+     setChatSettingsEntry(null);
+     setNotificationChatEntry(null);
+     setAdminPanelOpen(false);
++    if (staffScreen) {
++      tabBeforeStaffRef.current = null;
++      closeStaff(false);
++    }
+     clearDeepLinkQuery();
+     if (activeTab === tab) {
+       window.scrollTo({ top: 0, behavior: shouldReduceMotion() ? 'auto' : 'smooth' });
+@@ -2377,6 +2429,7 @@ export function MainShell() {
+   };
+ 
+   const openProfile = () => {
++    if (staffScreen) closeStaff();
+     const owner = owningPrimaryTab(activeTab);
+     if (owner) setProfileReturnTab(owner);
+     setAdminPanelOpen(false);
+@@ -2604,6 +2657,13 @@ export function MainShell() {
+         : null,
+     canPublishNotice: canPublishNotice,
+     canReview: hasAdminTab,
++    onOpenRoleTools: staffAccess
++      ? () => {
++          setAdminPanelOpen(false);
++          if (tabBeforeStaffRef.current === null) tabBeforeStaffRef.current = activeTab;
++          setStaffScreen('role-tools');
++        }
++      : undefined,
+     canAccessAdmin: permissions.canAccessAdminPanel || isFounder,
+     activePostId: activePostId,
+     activePerson,
+@@ -2700,7 +2760,7 @@ export function MainShell() {
+         ref={primaryStageRef}
+         className="gx-primary-stage"
+         data-resting="false"
+-        style={adminOpen ? { display: 'none' } : undefined}
++        style={adminOpen || staffScreen ? { display: 'none' } : undefined}
+       >
+         <div
+           ref={stageScrollRef}
+@@ -3196,7 +3256,7 @@ export function MainShell() {
+       <React.Suspense fallback={<ShellSkeleton label="Loading…" rows={6} />}>
+         <LazyPushedShellLayer
+           activeTab={activeTab}
+-          adminOpen={adminOpen}
++          adminOpen={adminOpen || Boolean(staffScreen)}
+           routes={pushedRoutes}
+           currentUser={currentUser}
+           onOpenProfile={openProfile}
+@@ -3229,6 +3289,28 @@ export function MainShell() {
+         />
+       </React.Suspense>
+ 
++      {staffScreen && (
++        <React.Suspense fallback={<ShellSkeleton label="Loading role tools…" rows={4} />}>
++          <LazyStaffView
++            screen={staffScreen}
++            currentUser={{ ...currentUser, grants: grantRoles }}
++            onNavigate={setStaffScreen}
++            onClose={closeStaff}
++            staffAccess={staffAccess}
++            staffRoles={[String(currentUser.role ?? ''), ...(currentUser.grants ?? []), ...grantRoles]}
++            onOpenAdminPanel={
++              hasAdminTab
++                ? () => {
++                    closeStaff();
++                    setAdminPanelOpen(true);
++                  }
++                : undefined
++            }
++            onOpenExternal={() => false}
++          />
++        </React.Suspense>
++      )}
++
+       {adminOpen && (
+         <main className="mx-auto w-full max-w-[88rem] flex-1 px-4 pb-10 pt-2 sm:px-6 lg:px-8">
+               <React.Suspense fallback={<ShellSkeleton label="Loading admin workspace…" />}>
