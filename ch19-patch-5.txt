@@ -1,0 +1,109 @@
+PART5
+NS.has(admin19Screen));
+-  const hideMobileTabBar = admin19Screen
+-    ? !admin19TabShown
+-    : inChatThread || adminOpen || (!rootTabPane && activeTab !== 'attendance');
++  const hideMobileTabBar = staffScreen
++    ? !staffTabShown
++    : admin19Screen
++      ? !admin19TabShown
++      : inChatThread || adminOpen || (!rootTabPane && activeTab !== 'attendance');
+ 
+   /*
+    * Where the recovery prompt is allowed to appear.
+@@ -2370,6 +2415,23 @@ export function MainShell() {
+     return true;
+   };
+ 
++  const closeStaff = (restoreTab = true) => {
++    setStaffScreen(null);
++    if (tabBeforeStaffRef.current) {
++      if (restoreTab) setActiveTab(tabBeforeStaffRef.current);
++      tabBeforeStaffRef.current = null;
++    }
++    try {
++      const url = new URL(window.location.href);
++      if (url.searchParams.has('staff')) {
++        url.searchParams.delete('staff');
++        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
++      }
++    } catch {
++      /* ignore */
++    }
++  };
++
+   const closeAdmin19 = (restoreTab = true) => {
+     setAdmin19Screen(null);
+     if (tabBeforeAdmin19Ref.current) {
+@@ -2391,6 +2453,10 @@ export function MainShell() {
+     setChatSettingsEntry(null);
+     setNotificationChatEntry(null);
+     setAdminPanelOpen(false);
++    if (staffScreen) {
++      tabBeforeStaffRef.current = null;
++      closeStaff(false);
++    }
+     if (admin19Screen) {
+       tabBeforeAdmin19Ref.current = null;
+       closeAdmin19(false);
+@@ -2404,6 +2470,7 @@ export function MainShell() {
+   };
+ 
+   const openProfile = () => {
++    if (staffScreen) closeStaff();
+     if (admin19Screen) closeAdmin19();
+     const owner = owningPrimaryTab(activeTab);
+     if (owner) setProfileReturnTab(owner);
+@@ -2632,6 +2699,13 @@ export function MainShell() {
+         : null,
+     canPublishNotice: canPublishNotice,
+     canReview: hasAdminTab,
++    onOpenRoleTools: staffAccess
++      ? () => {
++          setAdminPanelOpen(false);
++          if (tabBeforeStaffRef.current === null) tabBeforeStaffRef.current = activeTab;
++          setStaffScreen('role-tools');
++        }
++      : undefined,
+     canAccessAdmin: permissions.canAccessAdminPanel || isFounder,
+     activePostId: activePostId,
+     activePerson,
+@@ -2728,7 +2802,7 @@ export function MainShell() {
+         ref={primaryStageRef}
+         className="gx-primary-stage"
+         data-resting="false"
+-        style={adminOpen || admin19Screen ? { display: 'none' } : undefined}
++        style={adminOpen || staffScreen || admin19Screen ? { display: 'none' } : undefined}
+       >
+         <div
+           ref={stageScrollRef}
+@@ -3095,6 +3169,7 @@ export function MainShell() {
+               <React.Suspense fallback={<ShellSkeleton label="Loading chats…" rows={8} />}>
+                 <LazyChatsView
+                   currentUser={currentUser}
++                  onInfoPageChange={handleChatInfoPageChange}
+                   chats={chatsForView}
+                   groupsReady={chatsHydrated || Boolean(workspaceError)}
+                   error={workspaceError}
+@@ -3223,7 +3298,7 @@ export function MainShell() {
+       <React.Suspense fallback={<ShellSkeleton label="Loading…" rows={6} />}>
+         <LazyPushedShellLayer
+           activeTab={activeTab}
+-          adminOpen={adminOpen || Boolean(admin19Screen)}
++          adminOpen={adminOpen || Boolean(staffScreen) || Boolean(admin19Screen)}
+           routes={pushedRoutes}
+           currentUser={currentUser}
+           onOpenProfile={openProfile}
+@@ -3256,6 +3331,28 @@ export function MainShell() {
+         />
+       </React.Suspense>
+ 
++      {staffScreen && (
++        <React.Suspense fallback={<ShellSkeleton label="Loading role tools…" rows={4} />}>
++          <LazyStaffView
++            screen={staffScreen}
++            currentUser={{ ...currentUser, grants: grantRoles }}
++            onNavigate={setStaffScreen}
++            onClose={closeStaff}
++            staffAccess={staffAccess}
++            staffRoles={
