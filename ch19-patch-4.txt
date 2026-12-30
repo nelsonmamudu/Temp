@@ -1,0 +1,82 @@
+PART4
+971,7 +987,11 @@ export function MainShell() {
+     const onPop = () => {
+       // Policy sheets (#sheet-terms / #sheet-privacy) are overlays, not shell routes:
+       // a fragment navigation must never step the underlying screen back.
+-      if (window.location.hash === '#sheet-terms' || window.location.hash === '#sheet-privacy') return;
++      if (
++        window.location.hash === '#sheet-terms' ||
++        window.location.hash === '#sheet-privacy' ||
++        window.location.hash === '#sheet-community-guidelines'
++      ) return;
+       const target = parseDeepLink(window.location.search, window.location.hash, window.location.pathname);
+       if (target) {
+         handleDeepLink(deepLinkToQuery(target));
+@@ -1301,7 +1321,10 @@ export function MainShell() {
+           setPendingUsersHydrated(true);
+         },
+         onAllUsers: setAllUsers,
+-        onAnnouncements: setAnnouncements,
++        onAnnouncements: (items, source) => {
++          setAnnouncements(items);
++          setAnnouncementsFromCache(source === 'cache');
++        },
+         onResources: setResources,
+         onMarketplace: setMarketplaceListings,
+         onCalendarEvents: setCalendarEvents,
+@@ -1518,14 +1541,15 @@ export function MainShell() {
+     localReadFloorMap,
+   ]);
+ 
++  // A saved (cached) list is not yet confirmed: no attention dot until a live read lands.
+   const hasUnreadAnnouncements = useMemo(() => {
+-    if (!isApproved || activeTab === 'announcements') return false;
++    if (!isApproved || activeTab === 'announcements' || announcementsFromCache) return false;
+     const annReadMs = Math.max(
+       chatReadsMap[ANNOUNCEMENTS_READ_KEY] ?? 0,
+       localReadFloorMap[ANNOUNCEMENTS_READ_KEY] ?? 0
+     );
+     return latestOtherAnnouncementMs > annReadMs;
+-  }, [isApproved, activeTab, latestOtherAnnouncementMs, chatReadsMap, localReadFloorMap]);
++  }, [isApproved, activeTab, latestOtherAnnouncementMs, chatReadsMap, localReadFloorMap, announcementsFromCache]);
+ 
+ 
+ 
+@@ -1663,6 +1687,16 @@ export function MainShell() {
+   // panel. Class reps reach it too, but only for level-scoped student checks.
+   const hasAdminTab =
+     permissions.canAccessAdminPanel || permissions.canAccessVerificationQueue || isFounder;
++  // Role tools are offered only to accounts that hold a staff role or grant.
++  const staffAccess = Boolean(
++    currentUser &&
++      (['founder', 'faculty_admin', 'dept_admin', 'class_rep', 'lecturer', 'moderator', 'institution_admin', 'admin'].includes(
++        String(currentUser.role),
++      ) ||
++        [...(currentUser.grants ?? []), ...grantRoles].some((g) =>
++          ['moderator', 'office_staff', 'org_lead'].includes(g),
++        ))
++  );
+   const canPublishNotice = Boolean(
+     permissions.canPostGlobalNotice ||
+       permissions.canPostFacultyNotice ||
+@@ -1674,6 +1708,14 @@ export function MainShell() {
+     if (!hasAdminTab && adminPanelOpen) setAdminPanelOpen(false);
+   }, [hasAdminTab, adminPanelOpen]);
+ 
++  // The Book draws the Campus tab bar behind the chapter's three tab screens.
++  useEffect(() => {
++    if (!staffScreen || !STAFF_TAB_SCREENS.has(staffScreen)) return;
++    if (tabBeforeStaffRef.current === null) tabBeforeStaffRef.current = activeTab;
++    if (activeTab !== 'campus') setActiveTab('campus');
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [staffScreen]);
++
+   // The Book draws the Campus tab bar behind the chapter's tab screens.
+   useEffect(() => {
+     if (!admin19Screen || !ADMIN19_TAB_SCREENS.has(admin19Screen)) return;
+@@ -2338,10 +2380,13 @@ export function MainShell() {
+   /* Any pushed screen, open thread, or admin workspace hides the mobile tab bar
+      so the bottom rows are never covered. My attendance (383) is the one pushed
+      screen the design keeps the bar on: the course list scrolls under it. */
++  const staffTabShown = Boolean(staffScreen && STAFF_TAB_SCREENS.has(staffScreen));
+   const admin19TabShown = Boolean(admin19Screen && ADMIN19_TAB_SCREE
