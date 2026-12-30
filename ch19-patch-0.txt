@@ -1,0 +1,31 @@
+PART0
+diff --git a/comparison/design-vs-app/build.py b/comparison/design-vs-app/build.py
+index 3453641..3cbcb7e 100644
+--- a/comparison/design-vs-app/build.py
++++ b/comparison/design-vs-app/build.py
+@@ -874,6 +874,68 @@ CURATED += [
+      " withdraw the way to complain about it."),
+ ]
+ 
++
++# Chapter 20 · Lecturer & Office Tools (The Door Book rows 642–667, design pp.642–667).
++# First pass for this chapter. Every row opens through the app's own `?staff=<id>` door,
++# signed in as the local double's lecturer persona. Screens run on screen-level local
++# state: the persistence layer (20261352_staff_tools.sql) is written on the branch and
++# not applied, so every write control reports its result but nothing survives a reload.
++ST = '/comparison/design-vs-app/staff/app/'
++CURATED += [
++    ('lect-home', ST + '642-lect-home-sheet.png', 'Rebuild',
++     "Built to design p.642: Teaching large title with the signed-in lecturer's own name and department, the brand-glow Start attendance hero (CSC 301 · LT2 · 8:00 AM), My classes (CSC 301 128 students -> chat-course; CSC 205 96 students -> my-classes), Tools (Post announcement, Sent announcements 12, Question poll, Office hours) and Student questions 2 / Mark answers and files. The table marked this row 'staff' against the app's student-only Campus home; the tab bar in the frame is the Campus bar, kept behind the three tab screens in the chapter."),
++    ('role-tools', ST + '643-role-tools-sheet.png', 'New',
++     "Built to design p.643: the six role cards with the frame's own tints (Class rep, Lecturer, Office, Management, Moderator, Admin) and their subtitles. The Class rep, Lecturer and Office cards open chapter-20 screens; Management, Moderator and Admin go to their own chapters' rooms (Management/Moderator open the app's own panels; an unavailable door says so). Reachable from Profile and Settings 'Role tools' rows, shown only for accounts holding a staff role or grant."),
++    ('classrep-home', ST + '644-classrep-home-sheet.png', 'Rebuild',
++     "Built to design p.644: CSC 200L · Class rep nav, the Waiting 6 / Class size 84 stat cards, then Classmates waiting 6, Post to class (See who read it), Class attendance, Invite codes and Look after the class group. The wiring table in the Book names three required doors not drawn with a tap (Remove, sign-ups, Post); they open class-moderate, classrep-approvals and classrep-post from this row, and 'Look after the class group' also opens class-moderate. The icon set has no ClipboardList/Ticket; CalendarCheck and Tag stand in."),
++    ('class-moderate', ST + '645-class-moderate-sheet.png', 'Rebuild',
++     "Built to design p.645: Moderate nav, the reported message card with Sani Garba's quote, Posted / Reports facts and Remove message (dangerFill), Pause Sani for 1 day, Report to moderators; each control toasts the Book's own sentence. The frame's laughing emoji is removed per the repo's no-emoji rule."),
++    ('classrep-approvals', ST + '646-classrep-approvals-sheet.png', 'New',
++     "Built from the Book's row 646 and design detail: CSC 300L · sign-ups, '4 classmates waiting' with only-your-class line, Zainab Aliyu (Vouched by Hauwa · ID uploaded) with Approve -> 'Approved' and Blessing Eze (No proof yet) with Ask admin -> 'Sent to admin', plus Approve all with proof -> '3 approved'. Face photos in the frame are not in the app for these names, so initials avatars stand in."),
++    ('classrep-post', ST + '647-classrep-post-sheet.png', 'New',
++     "Built from the Book's row 647 and design detail: Post to class, CSC 300L · Mass Communication — 142 students will see this, the Preview quote with the class-rep message, the Pin to top for 48 hours toggle, the Seen by 96 · Not yet 46 line with a see names door, and Post to class landing on office-readcounts as the Book's wiring names."),
++    ('ambassador-codes', ST + '648-ambassador-codes-sheet.png', 'New',
++     "Built from the Book's row 648 and design detail: Ambassador nav, 14 of 20 c
